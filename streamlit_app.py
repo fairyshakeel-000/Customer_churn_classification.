@@ -6,24 +6,28 @@ import joblib
 import os
 
 st.set_page_config(page_title="Customer Churn Prediction", layout="centered")
-st.title("Customer Churn Prediction")
+st.title("📊 Customer Churn Prediction App")
 
-# 0) Make sure model file exists
-MODEL_PATH = "churn_model_with_columns.pkl"
+# 0) Load model file
+MODEL_PATH = "churn_model.pkl"
 if not os.path.exists(MODEL_PATH):
-    st.error(f"Model file not found: {MODEL_PATH}. Run training script first.")
+    st.error(f"Model file not found: {MODEL_PATH}. Please upload it to the repo.")
     st.stop()
 
-# 1) Load saved model + columns
-model_info = joblib.load(MODEL_PATH)
-model = model_info['model']
-feature_columns = model_info['columns']   # list of column names used during training
+# Load saved model
+model = joblib.load(MODEL_PATH)
 
-st.write("Model expects features:", feature_columns)
+# Define the same feature names used during training
+feature_columns = [
+    'Age', 'Gender', 'Tenure', 'Usage Frequency',
+    'Support Calls', 'Payment Delay', 'Subscription Type',
+    'Contract Length', 'Total Spend', 'Last Interaction'
+]
 
-# 2) Collect user inputs — create variables matching your features
-# Adjust these inputs so there is one variable for each feature the model expects.
-# Example for features: ['Age','Gender','Tenure','Usage Frequency', ...]
+st.write("Model expects features:")
+st.write(feature_columns)
+
+# 1) Collect user inputs
 age = st.number_input("Age", min_value=18, max_value=120, value=30)
 gender = st.selectbox("Gender", ["Male", "Female"])
 tenure = st.number_input("Tenure (months)", min_value=0, max_value=240, value=12)
@@ -35,20 +39,15 @@ contract_length = st.selectbox("Contract Length", ["Monthly", "Quarterly", "Annu
 total_spend = st.number_input("Total Spend", min_value=0.0, value=500.0)
 last_interaction = st.number_input("Last Interaction (days ago)", min_value=0, value=10)
 
-# 3) Encode categorical inputs exactly as you did during training
-# IMPORTANT: This encoding must match training encoding (LabelEncoder or mapping you used)
+# 2) Encode categorical inputs
 gender_enc = 1 if gender == "Male" else 0
-
-# Use the same mapping you used when training the model:
-# Example mapping used earlier in training: Basic->0, Standard->1, Premium->2
 sub_map = {"Basic": 0, "Standard": 1, "Premium": 2}
 contract_map = {"Monthly": 0, "Quarterly": 1, "Annual": 2}
 
 subscription_type_enc = sub_map[subscription_type]
 contract_length_enc = contract_map[contract_length]
 
-# 4) Create a DataFrame with the same columns and order as training
-# Build a dict with candidate values then reindex to feature_columns
+# 3) Create DataFrame for model input
 input_dict = {
     'Age': age,
     'Gender': gender_enc,
@@ -62,32 +61,26 @@ input_dict = {
     'Last Interaction': last_interaction
 }
 
-# Convert to DataFrame (one row)
 input_df = pd.DataFrame([input_dict])
+input_df = input_df[feature_columns]  # ensure correct column order
 
-# Ensure every expected column exists (if some feature was one-hot during training, handle that)
-# If training used simple label encoding (as above), reindexing works:
-for col in feature_columns:
-    if col not in input_df.columns:
-        # Add missing column with zeros (conservative default)
-        input_df[col] = 0
-
-# Reorder columns exactly as in training
-input_df = input_df[feature_columns]
-
-st.write("Input for model (ordered):")
+st.write("Input data for model:")
 st.write(input_df)
 
-# 5) Predict
+# 4) Predict
 if st.button("Predict"):
     try:
         prediction = model.predict(input_df)
         prob = None
         if hasattr(model, "predict_proba"):
-            prob = model.predict_proba(input_df)[:, 1][0]  # probability of churn class
+            prob = model.predict_proba(input_df)[:, 1][0]
+
         if prediction[0] == 1:
             st.error(f"⚠️ Customer likely to CHURN. Probability: {prob:.2%}" if prob is not None else "⚠️ Likely to CHURN")
         else:
             st.success(f"✅ Customer likely to STAY. Probability: {prob:.2%}" if prob is not None else "✅ Likely to STAY")
+
     except Exception as e:
         st.error("Prediction failed: " + str(e))
+
+
